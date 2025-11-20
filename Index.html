@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Min Private Kokebok</title>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #e67e22;
+            --danger: #e74c3c;
+            --success: #27ae60;
+            --bg: #f4f4f9;
+            --card-bg: #ffffff;
+            --text: #333;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 15px;
+            padding-bottom: 100px; /* Plass til meny nede hvis ønskelig, eller scroll */
+        }
+
+        .container { max-width: 800px; margin: 0 auto; }
+
+        /* --- Header & Nav --- */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        h1 { margin: 0; font-size: 1.5rem; color: var(--primary); }
+        
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+        .btn-accent { background: var(--accent); }
+        .btn-danger { background: var(--danger); margin-top: 10px;}
+        .btn-small { padding: 5px 10px; font-size: 0.8rem; }
+
+        /* --- Views (Visning vs Redigering) --- */
+        .view-section { display: none; animation: fadeIn 0.3s; }
+        .view-section.active { display: block; }
+
+        /* --- Controls --- */
+        .controls {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            display: grid;
+            gap: 15px;
+        }
+        
+        label { font-weight: bold; display: block; margin-bottom: 5px; font-size: 0.9rem; }
+        select, input, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background: #fff;
+            box-sizing: border-box;
+            font-size: 16px; /* Hindrer zoom på mobil */
+        }
+        textarea { resize: vertical; min-height: 100px; font-family: monospace; }
+
+        /* --- Recipe Display --- */
+        .recipe-card {
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            border-left: 5px solid var(--accent);
+            position: relative;
+        }
+        .recipe-meta { font-style: italic; color: #666; margin-bottom: 20px; }
+        
+        h2 { margin-top: 0; color: var(--primary); border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        h3 { color: var(--accent); margin-top: 25px; margin-bottom: 10px; font-size: 1.1rem; }
+
+        ul { list-style: none; padding: 0; }
+        li {
+            padding: 10px 0;
+            border-bottom: 1px solid #f0f0f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .amount { font-weight: bold; color: var(--primary); background: #eef2f5; padding: 2px 6px; border-radius: 4px;}
+
+        .instructions p { margin-bottom: 15px; line-height: 1.6; }
+        
+        /* --- Editor Styles --- */
+        .editor-help { font-size: 0.85rem; color: #666; background: #fff3cd; padding: 10px; border-radius: 6px; margin-bottom: 5px; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>👨‍🍳 Min Kokebok</h1>
+        <button class="btn btn-accent" onclick="toggleView('editor')">+ Ny Oppskrift</button>
+    </header>
+
+    <div id="view-display" class="view-section active">
+        <div class="controls">
+            <div>
+                <label>Velg Oppskrift:</label>
+                <select id="recipe-select" onchange="loadSelectedRecipe()"></select>
+            </div>
+            <div>
+                <label>Antall porsjoner:</label>
+                <input type="number" id="portions" value="4" min="1" oninput="updatePortions()">
+            </div>
+        </div>
+        <div id="recipe-output"></div>
+        <div style="text-align: right; margin-top:10px;">
+            <button class="btn btn-small btn-danger" onclick="deleteCurrentRecipe()">Slett denne oppskriften</button>
+        </div>
+    </div>
+
+    <div id="view-editor" class="view-section">
+        <div class="controls">
+            <h2>Legg til ny oppskrift</h2>
+            
+            <div>
+                <label>Tittel:</label>
+                <input type="text" id="edit-title" placeholder="F.eks. Spagetti Bolognese">
+            </div>
+            
+            <div>
+                <label>Antall porsjoner (originalt):</label>
+                <input type="number" id="edit-base-portions" value="4">
+            </div>
+
+            <div>
+                <label>Beskrivelse:</label>
+                <input type="text" id="edit-desc" placeholder="Kort beskrivelse av retten...">
+            </div>
+
+            <hr style="width:100%; border:0; border-top:1px solid #ddd; margin: 20px 0;">
+
+            <div>
+                <label>Ingredienser:</label>
+                <div class="editor-help">Skriv én ingrediens per linje. <br>Eks: "400 g Kylling" eller "2 ss Olje"</div>
+                <textarea id="edit-ingredients" placeholder="400 g Kjøttdeig&#10;1 boks Hakkede tomater&#10;1 stk Løk&#10;Salt og pepper"></textarea>
+            </div>
+
+            <div>
+                <label>Fremgangsmåte:</label>
+                <div class="editor-help">Skriv ett steg per linje (enter for nytt steg).</div>
+                <textarea id="edit-steps" placeholder="Brun kjøttdeigen.&#10;Hakk løken og ha i.&#10;La det koke i 10 min."></textarea>
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:10px;">
+                <button class="btn btn-accent" style="flex:1" onclick="saveRecipe()">Lagre Oppskrift</button>
+                <button class="btn" style="background:#95a5a6;" onclick="toggleView('display')">Avbryt</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- DATA OG OPPSTART ---
+    
+    // Standardoppskrifter hvis appen er tom
+    const defaultRecipes = {
+        "kebab": {
+            id: "kebab",
+            title: "Hjemmelaget Kebab",
+            basePortions: 4,
+            description: "Komplett kebabmiddag med kylling.",
+            sections: [{
+                name: "Hovedrett",
+                ingredients: [
+                    { amount: 600, unit: "g", name: "Kylling" },
+                    { amount: 2, unit: "ss", name: "Garam Masala" },
+                    { amount: null, unit: "", name: "Olje og krydder" }
+                ],
+                steps: ["Kutt kylling.", "Krydre og stek godt."]
+            }]
+        }
+    };
+
+    let recipes = {};
+
+    window.onload = function() {
+        loadRecipesFromStorage();
+        populateDropdown();
+        loadSelectedRecipe();
+    };
+
+    // --- LAGRING (LOCALSTORAGE) ---
+
+    function loadRecipesFromStorage() {
+        const stored = localStorage.getItem('myMyCookbookData');
+        if (stored) {
+            recipes = JSON.parse(stored);
+        } else {
+            recipes = defaultRecipes;
+            saveToStorage(); // Lagre standardene første gang
+        }
+    }
+
+    function saveToStorage() {
+        localStorage.setItem('myMyCookbookData', JSON.stringify(recipes));
+    }
+
+    // --- VISNINGS LOGIKK ---
+
+    const selectElement = document.getElementById('recipe-select');
+    const outputElement = document.getElementById('recipe-output');
+    const portionInput = document.getElementById('portions');
+
+    function populateDropdown() {
+        selectElement.innerHTML = "";
+        for (let key in recipes) {
+            let option = document.createElement('option');
+            option.value = key;
+            option.text = recipes[key].title;
+            selectElement.add(option);
+        }
+    }
+
+    function loadSelectedRecipe() {
+        const key = selectElement.value;
+        if(!key) { outputElement.innerHTML = "<p>Ingen oppskrifter funnet.</p>"; return; }
+        
+        const recipe = recipes[key];
+        portionInput.value = recipe.basePortions;
+        render(recipe, recipe.basePortions);
+    }
+
+    function updatePortions() {
+        const key = selectElement.value;
+        if(!recipes[key]) return;
+        let val = parseFloat(portionInput.value);
+        if (val > 0) render(recipes[key], val);
+    }
+
+    function render(recipe, currentPortions) {
+        const ratio = currentPortions / recipe.basePortions;
+        let html = `<div class="recipe-card"><h2>${recipe.title}</h2>`;
+        html += `<div class="recipe-meta">${recipe.description}</div>`;
+
+        recipe.sections.forEach(section => {
+            if(section.name !== "Hovedrett") html += `<h3>${section.name}</h3>`;
+            
+            // Ingredienser
+            html += `<ul>`;
+            section.ingredients.forEach(ing => {
+                let amountHtml = "";
+                if (ing.amount) {
+                    let newAmount = parseFloat((ing.amount * ratio).toFixed(1));
+                    amountHtml = `<span class="amount">${newAmount} ${ing.unit}</span>`;
+                }
+                html += `<li><span>${ing.name}</span> ${amountHtml}</li>`;
+            });
+            html += `</ul>`;
+
+            // Steg
+            if (section.steps && section.steps.length > 0) {
+                html += `<h3>Fremgangsmåte</h3><div class="instructions">`;
+                section.steps.forEach((step, i) => {
+                    html += `<p><strong>${i+1}.</strong> ${step}</p>`;
+                });
+                html += `</div>`;
+            }
+        });
+        html += `</div>`;
+        outputElement.innerHTML = html;
+    }
+
+    // --- EDITOR LOGIKK (DEN SMARTE DELEN) ---
+
+    function toggleView(view) {
+        document.getElementById('view-display').classList.remove('active');
+        document.getElementById('view-editor').classList.remove('active');
+        
+        if(view === 'editor') {
+            // Tøm skjemaet
+            document.getElementById('edit-title').value = "";
+            document.getElementById('edit-base-portions').value = 4;
+            document.getElementById('edit-desc').value = "";
+            document.getElementById('edit-ingredients').value = "";
+            document.getElementById('edit-steps').value = "";
+            document.getElementById('view-editor').classList.add('active');
+        } else {
+            document.getElementById('view-display').classList.add('active');
+        }
+    }
+
+    function parseIngredientLine(line) {
+        // Prøver å finne tall først: "400 g Kylling" -> 400, g, Kylling
+        line = line.trim();
+        if(!line) return null;
+
+        // Regex for å finne tall i starten av setningen
+        const match = line.match(/^([\d.,]+)\s*(\w+)?\s+(.*)/);
+        
+        if (match) {
+            // Fant tall!
+            const amount = parseFloat(match[1].replace(',', '.'));
+            const unit = match[2] || ""; // Kan være tom
+            const name = match[3];
+            return { amount, unit, name };
+        } else {
+            // Fant ingen tall, alt er navn (f.eks "Salt og pepper")
+            return { amount: null, unit: "", name: line };
+        }
+    }
+
+    function saveRecipe() {
+        const title = document.getElementById('edit-title').value;
+        if(!title) { alert("Må ha en tittel!"); return; }
+
+        const basePortions = parseFloat(document.getElementById('edit-base-portions').value) || 4;
+        const desc = document.getElementById('edit-desc').value;
+        
+        // Parse Ingredienser
+        const ingText = document.getElementById('edit-ingredients').value;
+        const ingredients = ingText.split('\n').map(parseIngredientLine).filter(i => i !== null);
+
+        // Parse Steg
+        const stepText = document.getElementById('edit-steps').value;
+        const steps = stepText.split('\n').map(s => s.trim()).filter(s => s.length > 0);
+
+        // Lag ID (slug)
+        const id = title.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+        const newRecipe = {
+            id: id,
+            title: title,
+            basePortions: basePortions,
+            description: desc,
+            sections: [
+                {
+                    name: "Hovedrett", // Forenklet for editoren
+                    ingredients: ingredients,
+                    steps: steps
+                }
+            ]
+        };
+
+        // Lagre til objektet og localStorage
+        recipes[id] = newRecipe;
+        saveToStorage();
+        
+        // Reset og vis
+        populateDropdown();
+        selectElement.value = id;
+        loadSelectedRecipe();
+        toggleView('display');
+    }
+
+    function deleteCurrentRecipe() {
+        const key = selectElement.value;
+        if(confirm("Er du sikker på at du vil slette " + recipes[key].title + "?")) {
+            delete recipes[key];
+            saveToStorage();
+            populateDropdown();
+            
+            // Velg første tilgjengelige eller tøm
+            const keys = Object.keys(recipes);
+            if(keys.length > 0) {
+                selectElement.value = keys[0];
+                loadSelectedRecipe();
+            } else {
+                outputElement.innerHTML = "<p>Kokeboken er tom.</p>";
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
